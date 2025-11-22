@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { fileService } from '../services/fileService';
-import { CloudArrowUpIcon } from '@heroicons/react/24/outline';
+import { CloudArrowUpIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface FileUploadProps {
@@ -10,15 +10,30 @@ interface FileUploadProps {
 export const FileUpload: React.FC<FileUploadProps> = ({ onUploadSuccess }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [uploadResult, setUploadResult] = useState<{
+    isDuplicate: boolean;
+    spaceSaved: number;
+  } | null>(null);
   const queryClient = useQueryClient();
 
   const uploadMutation = useMutation({
-    mutationFn: fileService.uploadFile,
-    onSuccess: () => {
-      // Invalidate and refetch files query
-      queryClient.invalidateQueries({ queryKey: ['files'] });
+    mutationFn: (file: File) => fileService.uploadFile(file, 'user@abnormal.com'),
+    onSuccess: (data) => {
+      // Invalidate and refetch file references query
+      queryClient.invalidateQueries({ queryKey: ['fileReferences'] });
+      queryClient.invalidateQueries({ queryKey: ['storageStats'] });
+
+      // Show upload result
+      setUploadResult({
+        isDuplicate: data.is_duplicate,
+        spaceSaved: data.space_saved,
+      });
+
       setSelectedFile(null);
       onUploadSuccess();
+
+      // Clear success message after 5 seconds
+      setTimeout(() => setUploadResult(null), 5000);
     },
     onError: (error) => {
       setError('Failed to upload file. Please try again.');
@@ -82,8 +97,26 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onUploadSuccess }) => {
           </div>
         )}
         {error && (
-          <div className="text-sm text-red-600 bg-red-50 p-2 rounded">
+          <div className="text-sm text-red-600 bg-red-50 p-3 rounded flex items-start">
+            <span className="text-red-500 mr-2">⚠️</span>
             {error}
+          </div>
+        )}
+        {uploadResult && (
+          <div className="text-sm bg-green-50 p-3 rounded border border-green-200">
+            <div className="flex items-start">
+              <CheckCircleIcon className="h-5 w-5 text-green-500 mr-2 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium text-green-800">
+                  {uploadResult.isDuplicate ? '✨ File uploaded (Duplicate detected!)' : '✅ File uploaded successfully!'}
+                </p>
+                {uploadResult.isDuplicate && uploadResult.spaceSaved > 0 && (
+                  <p className="text-green-700 mt-1">
+                    💾 Saved {(uploadResult.spaceSaved / 1024).toFixed(2)} KB by deduplication
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
         )}
         <button

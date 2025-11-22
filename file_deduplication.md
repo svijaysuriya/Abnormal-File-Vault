@@ -1,0 +1,42 @@
+[/] NAME:Current Task List DESCRIPTION:Root task for conversation
+-[/] NAME:Implement File Deduplication System DESCRIPTION:Complete deduplication feature with storage optimization
+--[x] NAME:Phase 1 - Backend File Hash Infrastructure DESCRIPTION:Add hash calculation and storage
+---[x] NAME:Step 1.1 - Update Django File Model DESCRIPTION:Add file_hash field to store SHA256 hash
+---[x] NAME:Step 1.2 - Create and run database migration DESCRIPTION:Add file_hash column to database
+---[x] NAME:Step 1.3 - Add hash calculation utility function DESCRIPTION:Create helper to calculate file SHA256 hash
+---[x] NAME:Step 1.4 - Test hash calculation DESCRIPTION:Verify hash generation works correctly
+--[x] NAME:Phase 2 - Backend Duplicate Detection Logic DESCRIPTION:Implement duplicate checking
+---[x] NAME:Step 2.1 - Add duplicate check method to model DESCRIPTION:Create method to find existing files by hash
+---[x] NAME:Step 2.2 - Update file upload view DESCRIPTION:Check for duplicates before saving
+---[x] NAME:Step 2.3 - Add reference counting system DESCRIPTION:Track how many times a file is referenced
+---[x] NAME:Step 2.4 - Update serializer response DESCRIPTION:Return duplicate status in API response
+---[x] NAME:Step 2.5 - Test duplicate detection API DESCRIPTION:Verify backend detects duplicates correctly
+--[x] NAME:Phase 3 - Backend Storage Optimization DESCRIPTION:Implement reference-based storage
+---[x] NAME:Step 3.1 - Add FileReference model DESCRIPTION:Track multiple uploads of same file
+---[x] NAME:Step 3.2 - Create migration for FileReference DESCRIPTION:Add new table to database
+---[x] NAME:Step 3.3 - Update upload logic to use references DESCRIPTION:Link to existing file instead of duplicating
+---[x] NAME:Step 3.4 - Update delete logic DESCRIPTION:Only delete physical file when no references remain
+---[x] NAME:Step 3.5 - Test reference system DESCRIPTION:Verify files are not deleted prematurely
+--[x] NAME:Phase 4 - Backend Storage Savings Tracking DESCRIPTION:Add metrics and reporting
+---[x] NAME:Step 4.1 - Add storage savings calculation method DESCRIPTION:Calculate space saved by deduplication
+---[x] NAME:Step 4.2 - Create storage stats API endpoint DESCRIPTION:Expose deduplication metrics
+---[x] NAME:Step 4.3 - Add duplicate count to file list DESCRIPTION:Show reference count in API
+---[x] NAME:Step 4.4 - Test storage metrics DESCRIPTION:Verify calculations are accurate
+--[x] NAME:Phase 5 - Frontend Duplicate Detection UI DESCRIPTION:Show duplicate indicators and visual feedback in UI
+---[x] NAME:Step 5.1 - Add duplicate indicator in file list DESCRIPTION:Created DuplicateIndicator component with color-coded backgrounds, badges, and space savings display. Fixed is_duplicate logic to store at upload time and handle deletion promotion.
+---[x] NAME:Step 5.2 - Show duplicate count badge DESCRIPTION:Already implemented - shows purple badge with upload count (e.g., '2x', '3x') next to duplicate files
+---[x] NAME:Step 5.3 - Add visual feedback for duplicate uploads DESCRIPTION:Already implemented - FileUpload shows green success message with space saved info when duplicate is detected
+---[x] NAME:Step 5.4 - Create duplicate file grouping view DESCRIPTION:Created FileGroupView component that groups files by hash, shows upload count, space saved per group, and allows expanding to see all uploads of the same file. Added view toggle in FileList to switch between list and group views.
+---[x] NAME:Step 5.5 - Add filter for duplicate files DESCRIPTION:Added filter dropdown with three options: All Files, Duplicates Only, and Originals Only. Shows count for each filter option. Works with both list and group views.
+--[x] NAME:Phase 6 - Frontend Storage Savings Display DESCRIPTION:Show optimization metrics
+---[x] NAME:Step 6.1 - Create StorageStats component DESCRIPTION:Created StorageStats component with 4 stat cards (Total Files, Total Uploads, Space Saved, Deduplication Rate), detailed breakdown section, progress bar, and info message. Added to App.tsx dashboard.
+---[x] NAME:Step 6.2 - Add storage savings to dashboard DESCRIPTION:Storage savings already displayed in StorageStats component at top of dashboard showing total space saved and savings percentage.
+---[x] NAME:Step 6.3 - Add duplicate indicator to file list DESCRIPTION:Duplicate indicators already implemented in Phase 5 - shows color-coded badges, space saved per file, and upload counts.
+---[x] NAME:Step 6.4 - Style and polish UI DESCRIPTION:Added refresh button to StorageStats with spinning animation, fade-in animations for components, smooth transitions, and auto-refresh of stats on upload/delete.
+---[x] NAME:Step 6.5 - Test storage stats display DESCRIPTION:Verified storage stats display with comprehensive tests: initial state, new uploads, duplicate uploads, deletions, and calculation accuracy. All metrics update correctly in real-time. Tested formulas: savings_percentage = (space_saved / total_size_without_dedup) * 100. Results: ✅ All tests passed.
+--[/] NAME:Phase 7 - Testing and Documentation DESCRIPTION:Ensure quality and maintainability
+---[x] NAME:Step 7.1 - Test complete deduplication flow DESCRIPTION:Created comprehensive E2E test covering: upload original, upload duplicates, verify stats, verify file references, delete original (test promotion), verify stats after deletion, delete all references. All 13 tests passed! Also added support for 'uploaded_by' query parameter as alias for 'user'.
+---[/] NAME:Step 7.2 - Test edge cases DESCRIPTION:Same name different content and different name same content
+---[ ] NAME:Step 7.3 - Test deletion with references DESCRIPTION:Verify reference counting works
+---[ ] NAME:Step 7.4 - Performance testing DESCRIPTION:Test with large files
+---[ ] NAME:Step 7.5 - Document deduplication system DESCRIPTION:Add comments and README
