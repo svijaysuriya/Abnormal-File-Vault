@@ -9,10 +9,13 @@ import {
   DocumentDuplicateIcon,
   SparklesIcon,
   Squares2X2Icon,
-  ListBulletIcon
+  ListBulletIcon,
+  XMarkIcon
 } from '@heroicons/react/24/outline';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import FileGroupView from './FileGroupView';
+import { FileGroupView } from './FileGroupView';
+import SearchBar from './SearchBar';
+import FilterPanel, { FileFilters } from './FilterPanel';
 
 // Duplicate Indicator Component
 interface DuplicateIndicatorProps {
@@ -54,13 +57,43 @@ const DuplicateIndicator: React.FC<DuplicateIndicatorProps> = ({
 export const FileList: React.FC = () => {
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<'list' | 'group'>('list');
-  const [filter, setFilter] = useState<'all' | 'duplicates' | 'originals'>('all');
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
-  // Query for fetching file references (user's uploads)
-  const { data: fileReferences, isLoading, error } = useQuery({
-    queryKey: ['fileReferences'],
-    queryFn: () => fileService.getFileReferences(),
+  // Filter state
+  const [filters, setFilters] = useState<FileFilters>({
+    search: '',
+    fileType: '',
+    minSize: '',
+    maxSize: '',
+    dateFrom: '',
+    dateTo: '',
+    duplicateStatus: 'all',
   });
+
+  // Query for fetching available file types
+  const { data: fileTypes = [] } = useQuery({
+    queryKey: ['fileTypes'],
+    queryFn: () => fileService.getFileTypes(),
+  });
+
+  // Query for fetching file references with filters
+  const { data: fileReferencesData, isLoading, error } = useQuery({
+    queryKey: ['fileReferences', filters],
+    queryFn: () => fileService.getFileReferences({
+      search: filters.search || undefined,
+      file_type: filters.fileType || undefined,
+      min_size: filters.minSize || undefined,
+      max_size: filters.maxSize || undefined,
+      date_from: filters.dateFrom || undefined,
+      date_to: filters.dateTo || undefined,
+      duplicate_status: filters.duplicateStatus !== 'all' ? filters.duplicateStatus : undefined,
+    }),
+  });
+
+  // Handle both paginated and non-paginated responses
+  const fileReferences = Array.isArray(fileReferencesData)
+    ? fileReferencesData
+    : fileReferencesData?.results || [];
 
   // Mutation for deleting file references
   const deleteMutation = useMutation({
@@ -135,34 +168,39 @@ export const FileList: React.FC = () => {
     );
   }
 
-  // Filter files based on selected filter
-  const filteredFiles = fileReferences?.filter((file) => {
-    if (filter === 'duplicates') return file.is_duplicate;
-    if (filter === 'originals') return !file.is_duplicate;
-    return true; // 'all'
-  }) || [];
+  // Count active filters
+  const getActiveFilterCount = () => {
+    let count = 0;
+    if (filters.search) count++;
+    if (filters.fileType) count++;
+    if (filters.minSize || filters.maxSize) count++;
+    if (filters.dateFrom || filters.dateTo) count++;
+    if (filters.duplicateStatus !== 'all') count++;
+    return count;
+  };
+
+  const hasActiveFilters = getActiveFilterCount() > 0;
+
+  // Clear all filters
+  const handleClearAllFilters = () => {
+    setFilters({
+      search: '',
+      fileType: '',
+      minSize: '',
+      maxSize: '',
+      dateFrom: '',
+      dateTo: '',
+      duplicateStatus: 'all',
+    });
+  };
 
   return (
     <div className="p-6">
+      {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-semibold text-gray-900">My Uploaded Files</h2>
 
         <div className="flex items-center gap-3">
-          {/* Filter Dropdown */}
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as 'all' | 'duplicates' | 'originals')}
-            className="px-3 py-1.5 text-sm font-medium border border-gray-300 rounded-lg bg-white text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="all">All Files ({fileReferences?.length || 0})</option>
-            <option value="duplicates">
-              Duplicates Only ({fileReferences?.filter(f => f.is_duplicate).length || 0})
-            </option>
-            <option value="originals">
-              Originals Only ({fileReferences?.filter(f => !f.is_duplicate).length || 0})
-            </option>
-          </select>
-
           {/* View Mode Toggle */}
           <div className="flex items-center gap-2 bg-gray-100 rounded-lg p-1">
             <button
@@ -174,7 +212,7 @@ export const FileList: React.FC = () => {
               }`}
             >
               <ListBulletIcon className="h-4 w-4" />
-              List View
+              List
             </button>
             <button
               onClick={() => setViewMode('group')}
@@ -185,38 +223,130 @@ export const FileList: React.FC = () => {
               }`}
             >
               <Squares2X2Icon className="h-4 w-4" />
-              Group View
+              Group
             </button>
           </div>
         </div>
       </div>
 
+      {/* Search and Filter Bar */}
+      <div className="mb-4 space-y-3">
+        <div className="flex gap-3">
+          <div className="flex-1">
+            <SearchBar
+              value={filters.search}
+              onChange={(value) => setFilters({ ...filters, search: value })}
+              placeholder="Search files by name..."
+            />
+          </div>
+          <FilterPanel
+            filters={filters}
+            onFiltersChange={setFilters}
+            availableFileTypes={fileTypes}
+            isOpen={isFilterPanelOpen}
+            onToggle={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
+          />
+        </div>
+
+        {/* Active Filters Summary */}
+        {hasActiveFilters && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm text-gray-600">Active filters:</span>
+            {filters.search && (
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-800">
+                Search: "{filters.search}"
+                <button
+                  onClick={() => setFilters({ ...filters, search: '' })}
+                  className="ml-1 hover:text-blue-900"
+                >
+                  <XMarkIcon className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {filters.fileType && (
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-800">
+                Type: {filters.fileType}
+                <button
+                  onClick={() => setFilters({ ...filters, fileType: '' })}
+                  className="ml-1 hover:text-blue-900"
+                >
+                  <XMarkIcon className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {(filters.minSize || filters.maxSize) && (
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-800">
+                Size: {filters.minSize || '0'} - {filters.maxSize || '∞'} bytes
+                <button
+                  onClick={() => setFilters({ ...filters, minSize: '', maxSize: '' })}
+                  className="ml-1 hover:text-blue-900"
+                >
+                  <XMarkIcon className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {(filters.dateFrom || filters.dateTo) && (
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-800">
+                Date: {filters.dateFrom || 'any'} to {filters.dateTo || 'now'}
+                <button
+                  onClick={() => setFilters({ ...filters, dateFrom: '', dateTo: '' })}
+                  className="ml-1 hover:text-blue-900"
+                >
+                  <XMarkIcon className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {filters.duplicateStatus !== 'all' && (
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-800">
+                Status: {filters.duplicateStatus}
+                <button
+                  onClick={() => setFilters({ ...filters, duplicateStatus: 'all' })}
+                  className="ml-1 hover:text-blue-900"
+                >
+                  <XMarkIcon className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            <button
+              onClick={handleClearAllFilters}
+              className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+      </div>
+
       {!fileReferences || fileReferences.length === 0 ? (
         <div className="text-center py-12">
           <DocumentIcon className="mx-auto h-12 w-12 text-gray-400" />
-          <h3 className="mt-2 text-sm font-medium text-gray-900">No files</h3>
+          <h3 className="mt-2 text-sm font-medium text-gray-900">
+            {hasActiveFilters ? 'No files match your filters' : 'No files'}
+          </h3>
           <p className="mt-1 text-sm text-gray-500">
-            Get started by uploading a file
+            {hasActiveFilters
+              ? 'Try adjusting your search or filter criteria'
+              : 'Get started by uploading a file'}
           </p>
-        </div>
-      ) : filteredFiles.length === 0 ? (
-        <div className="text-center py-12">
-          <DocumentIcon className="mx-auto h-12 w-12 text-gray-400" />
-          <h3 className="mt-2 text-sm font-medium text-gray-900">No files match the filter</h3>
-          <p className="mt-1 text-sm text-gray-500">
-            Try selecting a different filter option
-          </p>
+          {hasActiveFilters && (
+            <button
+              onClick={handleClearAllFilters}
+              className="mt-3 text-sm text-blue-600 hover:text-blue-800 font-medium"
+            >
+              Clear all filters
+            </button>
+          )}
         </div>
       ) : viewMode === 'group' ? (
         <FileGroupView
-          files={filteredFiles}
+          files={fileReferences}
           onDownload={handleDownload}
-          onDelete={(id) => deleteMutation.mutate(id)}
+          onDelete={(id: string) => deleteMutation.mutate(id)}
         />
       ) : (
         <div className="mt-6 flow-root">
           <ul className="-my-5 divide-y divide-gray-200">
-            {filteredFiles.map((fileRef: FileReference) => (
+            {fileReferences.map((fileRef: FileReference) => (
               <li
                 key={fileRef.id}
                 className={`py-4 px-3 rounded-lg transition-colors ${

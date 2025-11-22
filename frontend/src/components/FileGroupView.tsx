@@ -24,7 +24,7 @@ interface FileGroupViewProps {
   onDelete: (id: string) => void;
 }
 
-const FileGroupView: React.FC<FileGroupViewProps> = ({ files, onDownload, onDelete }) => {
+export const FileGroupView: React.FC<FileGroupViewProps> = ({ files, onDownload, onDelete }) => {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   // Group files by hash
@@ -251,6 +251,3 @@ const FileGroupView: React.FC<FileGroupViewProps> = ({ files, onDownload, onDele
     </div>
   );
 };
-
-export default FileGroupView;
-

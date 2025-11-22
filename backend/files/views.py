@@ -1,7 +1,9 @@
 from django.shortcuts import render
+from django.db.models import Q
 from rest_framework import viewsets, status
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
 from .models import File, FileReference, calculate_file_hash
 from .serializers import (
     FileSerializer,
@@ -12,9 +14,81 @@ from .serializers import (
 
 # Create your views here.
 
+class FileReferencePagination(PageNumberPagination):
+    """
+    Pagination class for FileReference list views.
+    Allows clients to control page size within reasonable limits.
+    """
+    page_size = 50
+    page_size_query_param = 'page_size'
+    max_page_size = 200
+
 class FileViewSet(viewsets.ModelViewSet):
     queryset = File.objects.all()
     serializer_class = FileSerializer
+    pagination_class = FileReferencePagination
+
+    def get_queryset(self):
+        """
+        Enhanced queryset with search and filtering for File model.
+
+        Query Parameters:
+        - search: Search by filename (case-insensitive, partial match)
+        - file_type: Filter by file type (MIME type)
+        - min_size: Minimum file size in bytes
+        - max_size: Maximum file size in bytes
+        - date_from: Filter files uploaded from this date
+        - date_to: Filter files uploaded until this date
+        """
+        queryset = File.objects.all()
+
+        # Search by filename
+        search = self.request.query_params.get('search', None)
+        if search:
+            queryset = queryset.filter(original_filename__icontains=search)
+
+        # Filter by file type
+        file_type = self.request.query_params.get('file_type', None)
+        if file_type:
+            queryset = queryset.filter(file_type__icontains=file_type)
+
+        # Filter by size range
+        min_size = self.request.query_params.get('min_size', None)
+        max_size = self.request.query_params.get('max_size', None)
+
+        if min_size:
+            try:
+                queryset = queryset.filter(size__gte=int(min_size))
+            except ValueError:
+                pass
+
+        if max_size:
+            try:
+                queryset = queryset.filter(size__lte=int(max_size))
+            except ValueError:
+                pass
+
+        # Filter by upload date range
+        date_from = self.request.query_params.get('date_from', None)
+        date_to = self.request.query_params.get('date_to', None)
+
+        if date_from:
+            try:
+                queryset = queryset.filter(uploaded_at__gte=date_from)
+            except Exception:
+                pass
+
+        if date_to:
+            try:
+                from django.utils import timezone
+                from datetime import datetime, timedelta
+                date_to_obj = datetime.fromisoformat(date_to.replace('Z', '+00:00'))
+                date_to_end = date_to_obj + timedelta(days=1)
+                queryset = queryset.filter(uploaded_at__lt=date_to_end)
+            except Exception:
+                pass
+
+        return queryset
 
     def create(self, request, *args, **kwargs):
         """
@@ -257,11 +331,25 @@ class FileReferenceViewSet(viewsets.ReadOnlyModelViewSet):
     - List their uploaded files (with their filenames)
     - View details of a specific upload
     - Delete their uploads
+    - Search and filter files
 
     The deduplication logic is handled internally and transparently.
+
+    Query Parameters:
+    - search: Search by filename (case-insensitive, partial match)
+    - file_type: Filter by file type (MIME type, case-insensitive, partial match)
+    - min_size: Minimum file size in bytes
+    - max_size: Maximum file size in bytes
+    - date_from: Filter files uploaded from this date (ISO format: YYYY-MM-DD)
+    - date_to: Filter files uploaded until this date (ISO format: YYYY-MM-DD)
+    - user / uploaded_by: Filter by user who uploaded
+    - duplicate_status: Filter by duplicate status ('all', 'duplicates', 'originals')
+    - page: Page number for pagination
+    - page_size: Number of items per page (default: 50, max: 200)
     """
     queryset = FileReference.objects.all()
     serializer_class = FileReferenceSerializer
+    pagination_class = FileReferencePagination
 
     def get_serializer_class(self):
         """
@@ -273,18 +361,104 @@ class FileReferenceViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         """
-        Optionally filter by user.
-        Query params:
-        - user: Filter by uploaded_by field
-        - uploaded_by: Filter by uploaded_by field (alias for 'user')
-        """
-        queryset = FileReference.objects.all()
-        user = self.request.query_params.get('user', None) or self.request.query_params.get('uploaded_by', None)
+        Enhanced queryset with comprehensive search and filtering capabilities.
 
+        Supports:
+        - Filename search (searches both uploaded_filename and original_filename)
+        - File type filtering
+        - Size range filtering
+        - Date range filtering
+        - User filtering
+        - Duplicate status filtering
+        """
+        # Use select_related to avoid N+1 queries
+        queryset = FileReference.objects.select_related('file').all()
+
+        # Search by filename (case-insensitive, partial match)
+        search = self.request.query_params.get('search', None)
+        if search:
+            queryset = queryset.filter(
+                Q(uploaded_filename__icontains=search) |
+                Q(file__original_filename__icontains=search)
+            )
+
+        # Filter by file type (MIME type)
+        file_type = self.request.query_params.get('file_type', None)
+        if file_type:
+            queryset = queryset.filter(file__file_type__icontains=file_type)
+
+        # Filter by size range
+        min_size = self.request.query_params.get('min_size', None)
+        max_size = self.request.query_params.get('max_size', None)
+
+        if min_size:
+            try:
+                queryset = queryset.filter(file__size__gte=int(min_size))
+            except ValueError:
+                pass  # Ignore invalid min_size
+
+        if max_size:
+            try:
+                queryset = queryset.filter(file__size__lte=int(max_size))
+            except ValueError:
+                pass  # Ignore invalid max_size
+
+        # Filter by upload date range
+        date_from = self.request.query_params.get('date_from', None)
+        date_to = self.request.query_params.get('date_to', None)
+
+        if date_from:
+            try:
+                queryset = queryset.filter(uploaded_at__gte=date_from)
+            except Exception:
+                pass  # Ignore invalid date format
+
+        if date_to:
+            try:
+                # Add one day to include the entire end date
+                from django.utils import timezone
+                from datetime import datetime, timedelta
+                date_to_obj = datetime.fromisoformat(date_to.replace('Z', '+00:00'))
+                date_to_end = date_to_obj + timedelta(days=1)
+                queryset = queryset.filter(uploaded_at__lt=date_to_end)
+            except Exception:
+                pass  # Ignore invalid date format
+
+        # Filter by user
+        user = self.request.query_params.get('user', None) or self.request.query_params.get('uploaded_by', None)
         if user:
             queryset = queryset.filter(uploaded_by=user)
 
+        # Filter by duplicate status
+        duplicate_status = self.request.query_params.get('duplicate_status', None)
+        if duplicate_status == 'duplicates':
+            queryset = queryset.filter(is_duplicate=True)
+        elif duplicate_status == 'originals':
+            queryset = queryset.filter(is_duplicate=False)
+        # 'all' or None means no filtering
+
         return queryset
+
+    @action(detail=False, methods=['get'], url_path='file-types')
+    def file_types(self, request):
+        """
+        Get list of unique file types (MIME types) available in the system.
+
+        GET /api/file-references/file-types/
+
+        Returns a sorted list of unique file types that can be used for filtering.
+        Useful for populating filter dropdowns in the UI.
+        """
+        # Get unique file types from File model
+        file_types = File.objects.values_list('file_type', flat=True).distinct().order_by('file_type')
+
+        # Filter out empty/null values
+        file_types = [ft for ft in file_types if ft]
+
+        return Response({
+            'file_types': file_types,
+            'count': len(file_types)
+        }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='my-uploads')
     def my_uploads(self, request):

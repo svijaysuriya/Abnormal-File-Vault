@@ -22,7 +22,7 @@ interface StorageStatsData {
   savings_percentage: number;
 }
 
-const StorageStats: React.FC = () => {
+export const StorageStats: React.FC = () => {
   const queryClient = useQueryClient();
   const { data: stats, isLoading, error, isFetching } = useQuery<StorageStatsData>({
     queryKey: ['storageStats'],
@@ -241,6 +241,3 @@ const StorageStats: React.FC = () => {
     </div>
   );
 };
-
-export default StorageStats;
-

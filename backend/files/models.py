@@ -47,6 +47,10 @@ class File(models.Model):
         ordering = ['-uploaded_at']
         indexes = [
             models.Index(fields=['file_hash'], name='files_file_hash_idx'),
+             models.Index(fields=['original_filename'], name='files_filename_idx'),
+            models.Index(fields=['file_type'], name='files_type_idx'),
+            models.Index(fields=['size'], name='files_size_idx'),
+            models.Index(fields=['uploaded_at'], name='files_uploaded_at_idx'),
         ]
 
     def __str__(self):
@@ -246,6 +250,9 @@ class FileReference(models.Model):
         ordering = ['-uploaded_at']
         indexes = [
             models.Index(fields=['file', 'uploaded_at'], name='fileref_file_upload_idx'),
+            models.Index(fields=['uploaded_filename'], name='fileref_filename_idx'),
+            models.Index(fields=['uploaded_at'], name='fileref_uploaded_at_idx'),
+            models.Index(fields=['uploaded_by'], name='fileref_uploaded_by_idx'),
         ]
 
     def __str__(self):
