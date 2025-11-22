@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FileUpload } from './components/FileUpload';
 import { FileList } from './components/FileList';
-import StorageStats from './components/StorageStats';
+import { StorageStats } from './components/StorageStats';
 
 function App() {
   const [refreshKey, setRefreshKey] = useState(0);
